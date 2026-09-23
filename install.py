@@ -101,6 +101,20 @@ def copy_if_newer(src: Path, dst: Path) -> bool:
     return False
 
 
+def copy_if_changed(src: Path, dst: Path) -> bool:
+    """Copy src to dst if dst doesn't exist or content differs. Returns True if copied.
+
+    Content comparison (not mtime) because WeeChat rewrites live conf files on
+    save/exit, which would otherwise make them permanently "newer" than the repo
+    and silently block reinstalling the exported UI config.
+    """
+    if not dst.exists() or src.read_bytes() != dst.read_bytes():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        return True
+    return False
+
+
 def copy_if_missing(src: Path, dst: Path) -> bool:
     """Copy src to dst only if dst doesn't exist. Returns True if copied."""
     if not dst.exists():
@@ -327,7 +341,7 @@ def main():
         dst = WEECHAT_CONF / fname
         if not src.exists():
             continue
-        if copy_if_newer(src, dst):
+        if copy_if_changed(src, dst):
             info(f"  updated: {fname}")
 
     # -------------------------------------------------------------------------
