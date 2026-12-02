@@ -17,8 +17,9 @@
 # without * will be posted publicly. Use this script (debug socket) instead.
 #
 # NEVER use /reload while xmpp is loaded — it crashes xmpp.so (SIGABRT on config
-# reload). For config changes: use /set, /trigger set, or /fset via weechat-cmd,
-# or restart weechat. For Python scripts: /python reload <name> only.
+# reload). NEVER /python unload or /script unload — they SIGABRT the Python
+# plugin on 3.14. For config: /set or /fset. To drop a script: remove it from
+# python/autoload/ and restart weechat.
 
 SOCK_PATH="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/weechat/weechat_debug.sock"
 
@@ -26,8 +27,12 @@ reject_unsafe_cmd() {
     local cmd="$1"
     if [[ "$cmd" =~ ^[[:space:]]*/reload([[:space:]]|$) ]]; then
         echo "error: /reload is unsafe with xmpp loaded (crashes xmpp.so)" >&2
-        echo "  use /set or /fset for config, /python reload <script> for scripts" >&2
-        echo "  or restart weechat for a full config refresh" >&2
+        echo "  use /set or /fset for config, or restart weechat" >&2
+        exit 1
+    fi
+    if [[ "$cmd" =~ ^[[:space:]]*/(python|script)[[:space:]]+(unload|reload)([[:space:]]|$) ]]; then
+        echo "error: /python|/script unload|reload via the debug socket SIGABRTs on Python 3.14" >&2
+        echo "  remove the script from python/autoload/ and restart weechat" >&2
         exit 1
     fi
 }

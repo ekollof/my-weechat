@@ -6,4 +6,9 @@ weechat-conf/sec.conf
 weechat-conf/irc.conf
 weechat-conf/xmpp.conf
 weechat-conf/relay.conf
+weechat-conf/weeslack.conf
 weechat-conf/*.bak
+
+# Passphrase for weechat-headless (never export)
+headless.env
+**/headless.env

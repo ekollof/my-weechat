@@ -150,6 +150,9 @@ def _command_blocked(cmd):
     if re.match(r"^\s*/reload\b", stripped, re.IGNORECASE):
         return "blocked: /reload crashes xmpp.so — use /set, /trigger set, or restart"
 
+    if re.match(r"^\s*/(?:python|script)\s+(?:unload|reload)\b", stripped, re.IGNORECASE):
+        return "blocked: /python|/script unload|reload SIGABRTs on Python 3.14 — restart weechat"
+
     if re.match(r"^\s*/eval\b", stripped, re.IGNORECASE):
         return "blocked: /eval can run arbitrary expressions"
 

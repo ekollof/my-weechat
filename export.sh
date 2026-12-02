@@ -5,7 +5,7 @@
 # ~/.config/weechat and ~/.local/share/weechat). Then commit/push.
 #
 # Deliberately NOT copied (stay on the machine only):
-#   sec.conf, irc.conf, xmpp.conf, relay.conf
+#   sec.conf, irc.conf, xmpp.conf, relay.conf, weeslack.conf
 #
 # Scrubbed after copy (safe to commit):
 #   Slack token → placeholder
@@ -40,10 +40,10 @@ if [[ -n "${WEECHAT_HOME:-}" && "$WEECHAT_HOME" == "$LEGACY_HOME" ]]; then
     echo "!! Using legacy WeeChat home: $LEGACY_HOME" >&2
 fi
 
-SKIP_CONF=(sec.conf xmpp.conf irc.conf relay.conf)
+SKIP_CONF=(sec.conf xmpp.conf irc.conf relay.conf weeslack.conf)
 PYTHON_SCRIPTS=(
     autosort.py cmd_help.py go.py grep.py notify_send.py
-    urlgrab.py slack.py wallust.py weechat_debug_socket.py sys_usage.py
+    urlgrab.py wallust.py weechat_debug_socket.py sys_usage.py
 )
 
 # Remove secret-bearing confs that must never be committed.
@@ -119,16 +119,27 @@ for f in "$SCRIPT_DIR/weechat-python"/*.py; do
     fi
 done
 
-# weechat-cmd wrapper — prefer live copy, fall back to repo / ~/.local/bin.
-for src in \
+# Shell wrappers — prefer live copy, fall back to repo / ~/.local/bin.
+sync_wrapper() {
+    local dest="$1"
+    shift
+    for src in "$@"; do
+        if [[ -f "$src" ]]; then
+            cp "$src" "$dest"
+            return 0
+        fi
+    done
+}
+
+sync_wrapper "$SCRIPT_DIR/weechat-cmd.sh" \
     "$WEECHAT_DATA/python/weechat-cmd.sh" \
     "$SCRIPT_DIR/weechat-cmd.sh" \
-    "$HOME/.local/bin/weechat-cmd"; do
-    if [[ -f "$src" ]]; then
-        cp "$src" "$SCRIPT_DIR/weechat-cmd.sh"
-        break
-    fi
-done
+    "$HOME/.local/bin/weechat-cmd"
+
+sync_wrapper "$SCRIPT_DIR/weechat-relay.sh" \
+    "$WEECHAT_DATA/python/weechat-relay.sh" \
+    "$SCRIPT_DIR/weechat-relay.sh" \
+    "$HOME/.local/bin/weechat-relay"
 
 # xmpp.so — optional; many machines rebuild locally via xepher.
 if [[ -f "$WEECHAT_DATA/plugins/xmpp.so" ]]; then

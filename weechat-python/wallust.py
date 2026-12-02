@@ -468,7 +468,7 @@ def apply_plugins_var_content(r):
 # ---------------------------------------------------------------------------
 
 
-def apply_colors(verbose=False, reload_slack=True):
+def apply_colors(verbose=False):
     global _last_mtime
 
     if not os.path.exists(COLORS_JSON):
@@ -502,11 +502,6 @@ def apply_colors(verbose=False, reload_slack=True):
 
     weechat.command(buf, "/save")
 
-    # /python reload wee_slack restarts the Python interpreter — never safe to run
-    # during our own load sequence. Only issue it on explicit/timer-triggered calls.
-    if reload_slack:
-        weechat.command(buf, "/python reload wee_slack")
-
     if verbose:
         weechat.prnt("", f"{SCRIPT_NAME}: colors applied from {COLORS_JSON}")
 
@@ -523,7 +518,7 @@ def timer_cb(data, remaining_calls):
     except OSError:
         return weechat.WEECHAT_RC_OK
     if mtime != _last_mtime:
-        apply_colors(verbose=True, reload_slack=True)
+        apply_colors(verbose=True)
     return weechat.WEECHAT_RC_OK
 
 
@@ -533,7 +528,7 @@ def timer_cb(data, remaining_calls):
 
 
 def wallust_cmd_cb(data, buf, args):
-    apply_colors(verbose=True, reload_slack=True)
+    apply_colors(verbose=True)
     return weechat.WEECHAT_RC_OK
 
 
@@ -553,9 +548,7 @@ weechat.register(
 )
 
 # Apply immediately on load (handles startup + manual /script load)
-# reload_slack=False: /python reload wee_slack during our own load would
-# restart the Python interpreter and crash the load sequence.
-apply_colors(verbose=False, reload_slack=False)
+apply_colors(verbose=False)
 
 # Poll every POLL_MS milliseconds; 0 = repeat forever
 weechat.hook_timer(POLL_MS, 0, 0, "timer_cb", "")

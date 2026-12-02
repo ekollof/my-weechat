@@ -3,7 +3,7 @@
 Weechat config with:
 - Custom buflist layout (two-column: name + hotlist) based on [pascalpoitras/8406501](https://gist.github.com/pascalpoitras/8406501)
 - XMPP via [xepher](https://github.com/ekollof/xepher)
-- Slack via [wee-slack](https://github.com/wee-slack/wee-slack)
+- Slack via weeslack-c (`weeslack.so`; not the Python `slack.py`)
 - Wallust/pywal integration — colors update automatically on wallpaper change
 
 ![WeeChat with wallust theme](weechat.png)
@@ -103,24 +103,15 @@ Or use secured data:
 
 ---
 
-### wee-slack
+### weeslack-c
 
-Python script for Slack. Included in `weechat-python/slack.py` (wee-slack 2.11).
-The Slack API token is **not** included — you must re-authenticate.
+Compiled Slack plugin (`weeslack.so` in the live `plugins/` directory). It is
+**not** shipped in this export — build or copy it locally. Config and token
+live in `weeslack.conf`, which is never exported.
 
-**Get a token** (in weechat after the script loads):
-
-```
-/slack register
-```
-
-Follow the URL it prints, authorize the app, paste the token back.
-
-Alternatively, if you already have a token:
-
-```
-/set plugins.var.python.slack.slack_api_token "xoxp-..."
-```
+Do not also load Python `slack.py` (wee-slack): both connect to the same
+workspace and every channel/DM appears twice. `install.py` removes leftover
+`slack.py` / `wee_slack.py` from `python/` and `python/autoload/`.
 
 ---
 
@@ -224,6 +215,81 @@ weechat-cmd '!py exec(open("/tmp/myscript.py").read())'
 
 ---
 
+## Relay and headless mode
+
+Two ways to expose this config to a client. `relay.conf` stays machine-local
+(password, bind, ports) and is never exported.
+
+Default listeners (localhost only). Names are `ipv4.weechat` / `ipv4.api`
+because a plain `weechat`/`api` relay with `bind_address=127.0.0.1` and the
+default `relay.network.ipv6=on` creates the port option but never binds
+(WeeChat then says the relay or port already exists on the next `/relay add`):
+
+| Protocol | Port | Clients |
+|----------|------|---------|
+| `ipv4.weechat` | `9000` | Glowing Bear, weechat-android, other classic relay UIs |
+| `ipv4.api` | `9001` | WeeChat `/remote`, HTTP REST |
+
+Password is stored in `/secure` as `relay_password` and referenced from
+`relay.network.password`. Bind is `127.0.0.1` — do not open these ports on a
+public interface without TLS + `allowed_ips`.
+
+### Development — running TUI
+
+The TUI WeeChat you already have open can serve the relay:
+
+```sh
+weechat-relay enable
+weechat-relay status
+```
+
+`enable` generates a password on first run (printed once; also
+`weechat-relay password`). Rotate with `weechat-relay enable --reset-password`.
+`weechat-relay disable` drops the listeners and leaves the password in `/secure`.
+
+Attach a second WeeChat without touching this config (temp home):
+
+```
+weechat -t
+/remote add local http://127.0.0.1:9001 -password=<relay password>
+/remote connect local
+```
+
+### General use — headless daemon
+
+`weechat-headless` uses the same XDG home as the TUI. Do **not** run both at
+once: they would share `irc.conf` / `xmpp.conf` and double-connect.
+
+`sec.conf` is passphrase-protected. The user unit reads
+`~/.config/weechat/headless.env` (mode 600, not in this repo):
+
+```sh
+cp systemd/headless.env.example ~/.config/weechat/headless.env
+chmod 600 ~/.config/weechat/headless.env
+# set WEECHAT_PASSPHRASE=...
+```
+
+Then quit the TUI (`/quit`) and start the daemon:
+
+```sh
+systemctl --user enable --now weechat-headless.service
+weechat-relay status          # debug socket is still autoloaded
+journalctl --user -u weechat-headless.service -f
+```
+
+SIGHUP on this config is already headless-aware
+(`weechat.signal.sighup` reloads in headless, quits in the TUI), so
+`systemctl --user reload weechat-headless.service` is `/reload`. That still
+crashes `xmpp.so` — prefer `/set` via `weechat-cmd`, or restart the unit.
+
+The unit refuses to start if a process named `weechat` (the TUI) is already
+running. To go back to the TUI: `systemctl --user stop weechat-headless.service`
+then `weechat`.
+
+Optional: `loginctl enable-linger "$USER"` if the daemon should survive logout.
+
+---
+
 ## Wallust integration
 
 Colors update automatically when wallust runs (e.g. after a wallpaper change).
@@ -257,7 +323,7 @@ account details never belong here.
 | Stays local only | Shipped in export |
 |------------------|-------------------|
 | `sec.conf` (encrypted secrets) | `weechat.conf`, `buflist.conf`, `trigger.conf`, … |
-| `irc.conf`, `xmpp.conf`, `relay.conf` | `plugins.conf` (Slack token placeholder only) |
+| `irc.conf`, `xmpp.conf`, `relay.conf`, `weeslack.conf` | `plugins.conf` (Slack token placeholder only) |
 | Real Slack token in `plugins.conf` | Python scripts, `xmpp.so` binary |
 
 **How it works:**
@@ -273,7 +339,8 @@ After install, configure secrets locally in WeeChat:
 ```
 /secure set xmpp_yourname    <xmpp password>
 /secure set znc_libera      <znc password>
-/slack register             (follow prompts for Slack token)
+/secure set relay_password  <relay password>   # or: weechat-relay enable
+# Slack token stays in local weeslack.conf (weeslack-c)
 ```
 
 ---

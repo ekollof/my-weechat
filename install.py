@@ -56,6 +56,7 @@ FORBIDDEN_EXPORT_FILES = frozenset({
     "irc.conf",
     "xmpp.conf",
     "relay.conf",
+    "weeslack.conf",
 })
 
 # Patterns that must never appear in committed export config.
@@ -382,15 +383,15 @@ def main():
 
     # Autoload symlinks — create if missing
     autoload_dir = WEECHAT_DATA / "python" / "autoload"
-    # Migrate off legacy wee_slack.py filename (script still registers as "slack")
-    legacy_autoload = autoload_dir / "wee_slack.py"
-    if legacy_autoload.exists() or legacy_autoload.is_symlink():
-        legacy_autoload.unlink()
-        info("  removed legacy autoload symlink: wee_slack.py")
+    # wee-slack (Python) is retired in favor of weeslack-c (weeslack.so).
+    for leftover in ("slack.py", "wee_slack.py"):
+        for path in (autoload_dir / leftover, WEECHAT_DATA / "python" / leftover):
+            if path.exists() or path.is_symlink():
+                path.unlink()
+                info(f"  removed leftover wee-slack: {path}")
     for script in (
         "autosort",
         "urlgrab",
-        "slack",
         "wallust",
         "notify_send",
         "sys_usage",
@@ -403,21 +404,49 @@ def main():
             info(f"  autoload symlink created: {script}.py")
 
     # -------------------------------------------------------------------------
-    # weechat-cmd wrapper
+    # weechat-cmd / weechat-relay wrappers
     # -------------------------------------------------------------------------
-    cmd_src = SCRIPT_DIR / "weechat-cmd.sh"
     local_bin = Path.home() / ".local" / "bin"
-    if local_bin.is_dir():
-        dst = local_bin / "weechat-cmd"
-        if copy_if_newer(cmd_src, dst):
-            dst.chmod(dst.stat().st_mode | 0o111)
-            info("Installed weechat-cmd to ~/.local/bin/weechat-cmd")
-    else:
-        dst = WEECHAT_DATA / "python" / "weechat-cmd.sh"
-        if copy_if_newer(cmd_src, dst):
-            dst.chmod(dst.stat().st_mode | 0o111)
+    wrappers = [
+        (SCRIPT_DIR / "weechat-cmd.sh", "weechat-cmd"),
+        (SCRIPT_DIR / "weechat-relay.sh", "weechat-relay"),
+    ]
+    for src, name in wrappers:
+        if not src.exists():
+            continue
+        if local_bin.is_dir():
+            dst = local_bin / name
+            if copy_if_newer(src, dst):
+                dst.chmod(dst.stat().st_mode | 0o111)
+                info(f"Installed {name} to ~/.local/bin/{name}")
+        else:
+            dst = WEECHAT_DATA / "python" / src.name
+            if copy_if_newer(src, dst):
+                dst.chmod(dst.stat().st_mode | 0o111)
+                warn(
+                    f"~/.local/bin not found — installed {name} to {dst} (add to PATH manually)"
+                )
+
+    # -------------------------------------------------------------------------
+    # systemd user unit (headless daemon) — install only, do not enable
+    # -------------------------------------------------------------------------
+    unit_src = SCRIPT_DIR / "systemd" / "weechat-headless.service"
+    env_src = SCRIPT_DIR / "systemd" / "headless.env.example"
+    user_systemd = XDG_CONFIG_HOME / "systemd" / "user"
+    if unit_src.exists():
+        user_systemd.mkdir(parents=True, exist_ok=True)
+        unit_dst = user_systemd / "weechat-headless.service"
+        if copy_if_newer(unit_src, unit_dst):
+            info("Installed systemd user unit: weechat-headless.service")
+            if shutil.which("systemctl"):
+                reload = os.system("systemctl --user daemon-reload >/dev/null 2>&1")
+                if reload != 0:
+                    warn("systemctl --user daemon-reload failed (ok if systemd user session is not running)")
+        env_dst = WEECHAT_CONF / "headless.env"
+        if env_src.exists() and not env_dst.exists():
             warn(
-                f"~/.local/bin not found — installed weechat-cmd to {dst} (add to PATH manually)"
+                f"Daemon passphrase file missing: copy {env_src} to {env_dst} "
+                "(chmod 600) and set WEECHAT_PASSPHRASE before enabling the unit"
             )
 
     # -------------------------------------------------------------------------
@@ -443,9 +472,17 @@ def main():
 First-time setup (in weechat):
   1. /secure set xmpp_yourname <your-xmpp-password>
   2. /secure set znc_libera <your-znc-password>
-  3. /slack register   (or paste your Slack token when prompted)
+  3. Slack is weeslack-c (weeslack.so) — token stays in local weeslack.conf
   4. Configure IRC/XMPP locally (see README — not included in this export)
   5. Run: wallust run <wallpaper>   (wallust.py then watches colors.json automatically)
+
+Relay (attach a client to the running TUI):
+  weechat-relay enable
+  weechat-relay status
+
+Headless daemon (quit the TUI first; same config + accounts):
+  edit ~/.config/weechat/headless.env   # WEECHAT_PASSPHRASE
+  systemctl --user enable --now weechat-headless.service
 
 Debug socket (optional):
   /script load weechat_debug_socket.py

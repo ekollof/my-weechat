@@ -1,0 +1,18 @@
+[Unit]
+Description=WeeChat headless relay daemon
+Documentation=https://weechat.org/files/doc/stable/weechat_user.en.html#relay
+After=network.target
+
+[Service]
+Type=simple
+# sec.conf is passphrase-protected. Copy systemd/headless.env.example to
+# ~/.config/weechat/headless.env (mode 600) and set WEECHAT_PASSPHRASE.
+EnvironmentFile=-%h/.config/weechat/headless.env
+ExecStartPre=/usr/bin/sh -c 'if pgrep -u "$USER" -x weechat >/dev/null; then echo "TUI weechat is running; /quit it before starting the daemon (same config + accounts)" >&2; exit 1; fi'
+ExecStart=/usr/bin/weechat-headless
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
